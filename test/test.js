@@ -409,3 +409,38 @@ describe('findInventoryItem (#138)', () => {
     assert.equal(foundContainer.slot, 0)
   })
 })
+
+describe('lastEmptySlotRange', () => {
+  const registry19 = require('prismarine-registry')('1.16.5')
+  const windows19 = require('..')(registry19)
+  const Item19 = require('prismarine-item')(registry19)
+  const stick = registry19.itemsByName.stick.id
+
+  it('treats end as exclusive like other *Range helpers', () => {
+    const win = windows19.createWindow(1, 'minecraft:inventory', 'inv')
+    assert.strictEqual(win.lastEmptySlotRange(win.inventoryStart, win.inventoryEnd), win.inventoryEnd - 1)
+    assert.strictEqual(win.lastEmptySlotRange(9, 12), 11)
+    assert.strictEqual(win.lastEmptySlotRange(9, 9), null)
+  })
+
+  it('shift-clicking the crafting result slot on 1.9+ does not place items into the off-hand slot', () => {
+    const win = windows19.createWindow(1, 'minecraft:inventory', 'inv')
+    const offhand = win.slots.length - 1
+    assert.strictEqual(offhand, win.inventoryEnd)
+    win.updateSlot(win.craftingResultSlot, new Item19(stick, 4))
+
+    win.acceptClick({
+      slot: win.craftingResultSlot,
+      mouseButton: 0,
+      mode: 1,
+      windowId: win.id,
+      item: win.slots[win.craftingResultSlot]
+    })
+
+    assert.strictEqual(win.slots[win.craftingResultSlot], null)
+    assert.strictEqual(win.slots[offhand], null, 'off-hand slot must remain empty')
+    assert.notStrictEqual(win.slots[win.inventoryEnd - 1], null)
+    assert.strictEqual(win.slots[win.inventoryEnd - 1].type, stick)
+    assert.strictEqual(win.slots[win.inventoryEnd - 1].count, 4)
+  })
+})
