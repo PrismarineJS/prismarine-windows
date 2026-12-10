@@ -19,6 +19,9 @@ function loader (registryOrVersion) {
     if (registry.version['>=']('1.20.3')) {
       windows['minecraft:crafter_3x3'] = { type: protocolId++, inventory: { start: 10, end: 45 }, slots: 46, craft: -1, requireConfirmation: true }
     }
+    if (registry.version.version >= 778) {
+      windows['minecraft:jukebox'] = { ...windows['minecraft:generic_9x3'], type: protocolId++ }
+    }
     windows['minecraft:anvil'] = { type: protocolId++, inventory: { start: 3, end: 38 }, slots: 39, craft: 2, requireConfirmation: true }
     windows['minecraft:beacon'] = { type: protocolId++, inventory: { start: 1, end: 36 }, slots: 37, craft: -1, requireConfirmation: true }
     windows['minecraft:blast_furnace'] = { type: protocolId++, inventory: { start: 3, end: 38 }, slots: 39, craft: 2, requireConfirmation: true }
@@ -33,7 +36,8 @@ function loader (registryOrVersion) {
     windows['minecraft:merchant'] = { type: protocolId++, inventory: { start: 3, end: 38 }, slots: 39, craft: 2, requireConfirmation: true }
     windows['minecraft:shulker_box'] = { type: protocolId++, inventory: { start: 27, end: 62 }, slots: 63, craft: -1, requireConfirmation: true }
     if (registry.supportFeature('netherUpdateInventoryWindows')) {
-      windows['minecraft:smithing'] = { type: protocolId++, inventory: { start: 3, end: 38 }, slots: 39, craft: 2, requireConfirmation: true }
+      const smithingSlots = registry.version['>=']('1.20') ? 4 : 3
+      windows['minecraft:smithing'] = { type: protocolId++, inventory: { start: smithingSlots, end: smithingSlots + 35 }, slots: smithingSlots + 36, craft: smithingSlots - 1, requireConfirmation: true }
     }
     windows['minecraft:smoker'] = { type: protocolId++, inventory: { start: 3, end: 38 }, slots: 39, craft: 2, requireConfirmation: true }
     windows['minecraft:cartography'] = { type: protocolId++, inventory: { start: 3, end: 38 }, slots: 39, craft: 2, requireConfirmation: true }
