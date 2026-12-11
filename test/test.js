@@ -46,17 +46,19 @@ function getSlotShorthand (actualSlot, inventoryEnd) {
   return Math.abs(negativeSlotShorthand) < actualSlot ? negativeSlotShorthand : actualSlot
 }
 
-function createTestWindow (type, slotCount = undefined) {
-  const testWindow = windows.createWindow(1, 'minecraft:' + type, type, slotCount ?? (type === 'chest' ? 27 : undefined))
+function createTestWindow (type, slotCount = undefined, winLoader = windows, ItemClass = Item) {
+  const testWindow = winLoader.createWindow(1, 'minecraft:' + type, type, slotCount ?? (type === 'chest' ? 27 : undefined))
+  testWindow.updatedSlots = []
+  testWindow.assertedSlots = []
 
   testWindow.prepareSlot = function (slotShorthand, count, type) {
-    testWindow.updateSlot(getActualSlot(slotShorthand, testWindow.inventoryEnd), new Item(type, count))
+    testWindow.updateSlot(getActualSlot(slotShorthand, testWindow.inventoryEnd), new ItemClass(type, count))
 
     return testWindow
   }
 
   testWindow.prepareSelectedItem = function (count, type) {
-    testWindow.selectedItem = new Item(type, count)
+    testWindow.selectedItem = new ItemClass(type, count)
 
     return testWindow
   }
@@ -112,7 +114,6 @@ const secondItem = 2
 let testWindow = null
 
 afterEach(function () {
-  if (!testWindow) return
   testWindow.updatedSlots.forEach((slot) => {
     if (!testWindow.assertedSlots.includes(slot)) {
       const slotShorthand = getSlotShorthand(slot, testWindow.inventoryEnd)
@@ -412,24 +413,16 @@ describe('findInventoryItem (#138)', () => {
 })
 
 describe('inventory shiftClick across 1.8 and 1.9+', () => {
-  function sendShiftClick (win, slot) {
-    win.acceptClick({
-      slot,
-      mouseButton: 0,
-      mode: 1,
-      windowId: win.id,
-      item: win.slots[slot]
-    })
-  }
+  const shiftClickVersions = ['1.8', '1.12.2', '1.16.5', '1.20.4', '26.1']
 
   it('keeps lastEmptySlotRange end bound inclusive', () => {
-    const win = windows.createWindow(1, 'minecraft:inventory', 'inv')
-    assert.strictEqual(win.lastEmptySlotRange(9, 12), 12)
-    assert.strictEqual(win.lastEmptySlotRange(9, 9), 9)
-    assert.strictEqual(win.lastEmptySlotRange(10, 9), null)
+    testWindow = createTestWindow('inventory')
+    assert.strictEqual(testWindow.lastEmptySlotRange(9, 12), 12)
+    assert.strictEqual(testWindow.lastEmptySlotRange(9, 9), 9)
+    assert.strictEqual(testWindow.lastEmptySlotRange(10, 9), null)
   })
 
-  for (const version of ['1.8', '1.12.2', '1.16.5', '1.20.4']) {
+  for (const version of shiftClickVersions) {
     describe(`mcVersion ${version}`, () => {
       const reg = require('prismarine-registry')(version)
       const wins = require('..')(reg)
@@ -437,142 +430,158 @@ describe('inventory shiftClick across 1.8 and 1.9+', () => {
       const stick = reg.itemsByName.stick.id
       const cobble = reg.itemsByName.cobblestone.id
       const hasOffhand = reg.version['>=']('1.9')
+      const craftType = reg.supportFeature('village&pillageInventoryWindows') ? 'crafting' : 'crafting_table'
 
-      it('shift-clicking craftingResultSlot fills from inventoryEnd - 1 down to inventoryStart without touching off-hand', () => {
-        const win = wins.createWindow(1, 'minecraft:inventory', 'inv')
-        win.updateSlot(win.craftingResultSlot, new VerItem(stick, 4))
+      it('shift crafting result into last hotbar slot without touching off-hand', () => {
+        testWindow = createTestWindow('inventory', undefined, wins, VerItem)
+          .prepareSlot(0, 4, stick)
 
-        sendShiftClick(win, win.craftingResultSlot)
+        testWindow.executeClick(1, 0, 0)
 
-        assert.strictEqual(win.slots[win.craftingResultSlot], null)
-        assert.strictEqual(win.slots[win.inventoryEnd - 1]?.type, stick)
-        assert.strictEqual(win.slots[win.inventoryEnd - 1]?.count, 4)
+        testWindow.assertSlot(0).isEmpty()
+        testWindow.assertSlot(-1).isNotEmpty().hasCount(4).hasType(stick)
         if (hasOffhand) {
-          assert.strictEqual(win.slots[45], null, 'off-hand slot must remain empty')
+          testWindow.assertSlot(45).isEmpty()
         }
       })
 
-      it('shift-clicking craftingResultSlot merges into partial stack at slot 44 and ignores partial stack in off-hand', () => {
-        const win = wins.createWindow(1, 'minecraft:inventory', 'inv')
-        win.updateSlot(win.inventoryEnd - 1, new VerItem(stick, 62))
+      it('shift crafting result merges into partial stack at slot 44 and ignores off-hand', () => {
+        testWindow = createTestWindow('inventory', undefined, wins, VerItem)
+          .prepareSlot(-1, 62, stick)
+          .prepareSlot(0, 4, stick)
         if (hasOffhand) {
-          win.updateSlot(45, new VerItem(stick, 10))
+          testWindow.prepareSlot(45, 10, stick)
         }
-        win.updateSlot(win.craftingResultSlot, new VerItem(stick, 4))
 
-        sendShiftClick(win, win.craftingResultSlot)
+        testWindow.executeClick(1, 0, 0)
 
-        assert.strictEqual(win.slots[win.craftingResultSlot], null)
-        assert.strictEqual(win.slots[win.inventoryEnd - 1]?.count, 64)
-        assert.strictEqual(win.slots[win.inventoryEnd - 2]?.count, 2)
+        testWindow.assertSlot(0).isEmpty()
+        testWindow.assertSlot(-1).hasCount(64).hasType(stick)
+        testWindow.assertSlot(-2).hasCount(2).hasType(stick)
         if (hasOffhand) {
-          assert.strictEqual(win.slots[45]?.count, 10)
+          testWindow.assertSlot(45).hasCount(10).hasType(stick)
         }
       })
 
-      it('shift-clicking crafting grid slots moves forward into main inventory and never spills into off-hand', () => {
-        const win = wins.createWindow(1, 'minecraft:inventory', 'inv')
-        win.updateSlot(1, new VerItem(stick, 4))
+      it('shift crafting grid slot into first main inventory slot', () => {
+        testWindow = createTestWindow('inventory', undefined, wins, VerItem)
+          .prepareSlot(1, 4, stick)
 
-        sendShiftClick(win, 1)
+        testWindow.executeClick(1, 0, 1)
 
-        assert.strictEqual(win.slots[1], null)
-        assert.strictEqual(win.slots[win.inventoryStart]?.count, 4)
+        testWindow.assertSlot(1).isEmpty()
+        testWindow.assertSlot(testWindow.inventoryStart).hasCount(4).hasType(stick)
+      })
 
-        for (let i = win.inventoryStart; i < win.inventoryEnd; i++) {
-          win.updateSlot(i, new VerItem(cobble, 64))
+      it('shift crafting grid slot when inventory is full never spills into off-hand', () => {
+        testWindow = createTestWindow('inventory', undefined, wins, VerItem)
+        for (let i = testWindow.inventoryStart; i < testWindow.inventoryEnd; i++) {
+          testWindow.prepareSlot(i, 64, cobble)
         }
-        win.updateSlot(1, new VerItem(stick, 4))
+        testWindow.prepareSlot(1, 4, stick)
 
-        sendShiftClick(win, 1)
+        testWindow.executeClick(1, 0, 1)
 
-        assert.strictEqual(win.slots[1]?.count, 4)
+        testWindow.assertSlot(1).hasCount(4).hasType(stick)
         if (hasOffhand) {
-          assert.strictEqual(win.slots[45], null)
+          testWindow.assertSlot(45).isEmpty()
         }
       })
 
-      it('shift-clicking main inventory (including slot 35) moves into hotbar and never into off-hand', () => {
-        const win = wins.createWindow(1, 'minecraft:inventory', 'inv')
-        const lastMainSlot = win.hotbarStart - 1
-        assert.strictEqual(lastMainSlot, 35)
-        win.updateSlot(lastMainSlot, new VerItem(stick, 16))
+      it('shift main inventory slot 35 into first hotbar slot', () => {
+        testWindow = createTestWindow('inventory', undefined, wins, VerItem)
+          .prepareSlot(35, 16, stick)
 
-        sendShiftClick(win, lastMainSlot)
+        testWindow.executeClick(1, 0, 35)
 
-        assert.strictEqual(win.slots[lastMainSlot], null)
-        assert.strictEqual(win.slots[win.hotbarStart]?.count, 16)
+        testWindow.assertSlot(35).isEmpty()
+        testWindow.assertSlot(-9).hasCount(16).hasType(stick)
+      })
 
-        for (let i = win.hotbarStart; i < win.inventoryEnd; i++) {
-          win.updateSlot(i, new VerItem(cobble, 64))
+      it('shift main inventory slot 35 when hotbar is full stays in slot 35', () => {
+        testWindow = createTestWindow('inventory', undefined, wins, VerItem)
+        for (let i = testWindow.hotbarStart; i < testWindow.inventoryEnd; i++) {
+          testWindow.prepareSlot(i, 64, cobble)
         }
-        win.updateSlot(lastMainSlot, new VerItem(stick, 16))
+        testWindow.prepareSlot(35, 16, stick)
 
-        sendShiftClick(win, lastMainSlot)
+        testWindow.executeClick(1, 0, 35)
 
-        assert.strictEqual(win.slots[lastMainSlot]?.count, 16)
+        testWindow.assertSlot(35).hasCount(16).hasType(stick)
+        testWindow.assertSlot(testWindow.inventoryStart).isEmpty()
         if (hasOffhand) {
-          assert.strictEqual(win.slots[45], null)
+          testWindow.assertSlot(45).isEmpty()
         }
       })
 
-      it('shift-clicking hotbar moves only into main inventory (9..35) and never into hotbar or off-hand', () => {
-        const win = wins.createWindow(1, 'minecraft:inventory', 'inv')
-        win.updateSlot(win.hotbarStart, new VerItem(stick, 16))
+      it('shift hotbar slot into first main inventory slot', () => {
+        testWindow = createTestWindow('inventory', undefined, wins, VerItem)
+          .prepareSlot(-9, 16, stick)
 
-        sendShiftClick(win, win.hotbarStart)
+        testWindow.executeClick(1, 0, -9)
 
-        assert.strictEqual(win.slots[win.hotbarStart], null)
-        assert.strictEqual(win.slots[win.inventoryStart]?.count, 16)
+        testWindow.assertSlot(-9).isEmpty()
+        testWindow.assertSlot(testWindow.inventoryStart).hasCount(16).hasType(stick)
+      })
 
-        for (let i = win.inventoryStart; i < win.hotbarStart; i++) {
-          win.updateSlot(i, new VerItem(cobble, 64))
+      it('shift hotbar slot when main inventory is full stays put without moving to another hotbar slot or off-hand', () => {
+        testWindow = createTestWindow('inventory', undefined, wins, VerItem)
+        for (let i = testWindow.inventoryStart; i < testWindow.hotbarStart; i++) {
+          testWindow.prepareSlot(i, 64, cobble)
         }
-        win.updateSlot(win.hotbarStart + 1, new VerItem(stick, 16))
+        testWindow.prepareSlot(-8, 16, stick)
 
-        sendShiftClick(win, win.hotbarStart + 1)
+        testWindow.executeClick(1, 0, -8)
 
-        assert.strictEqual(win.slots[win.hotbarStart + 1]?.count, 16)
-        assert.strictEqual(win.slots[win.hotbarStart], null)
+        testWindow.assertSlot(-8).hasCount(16).hasType(stick)
+        testWindow.assertSlot(-9).isEmpty()
         if (hasOffhand) {
-          assert.strictEqual(win.slots[45], null)
+          testWindow.assertSlot(45).isEmpty()
         }
       })
 
-      it('shift-clicking crafting table output and grid slots deposits into expected inventory ends', () => {
-        const craftType = reg.supportFeature('village&pillageInventoryWindows') ? 'minecraft:crafting' : 'minecraft:crafting_table'
-        const win = wins.createWindow(1, craftType, 'Crafting')
-        win.updateSlot(win.craftingResultSlot, new VerItem(stick, 4))
-        win.updateSlot(1, new VerItem(cobble, 4))
+      it('shift crafting table output into last hotbar slot', () => {
+        testWindow = createTestWindow(craftType, undefined, wins, VerItem)
+          .prepareSlot(0, 4, stick)
 
-        sendShiftClick(win, win.craftingResultSlot)
-        sendShiftClick(win, 1)
+        testWindow.executeClick(1, 0, 0)
 
-        assert.strictEqual(win.slots[win.craftingResultSlot], null)
-        assert.strictEqual(win.slots[win.inventoryEnd - 1]?.type, stick)
-        assert.strictEqual(win.slots[1], null)
-        assert.strictEqual(win.slots[win.inventoryStart]?.type, cobble)
+        testWindow.assertSlot(0).isEmpty()
+        testWindow.assertSlot(-1).hasCount(4).hasType(stick)
+      })
+
+      it('shift crafting table grid slot into first main inventory slot', () => {
+        testWindow = createTestWindow(craftType, undefined, wins, VerItem)
+          .prepareSlot(1, 4, cobble)
+
+        testWindow.executeClick(1, 0, 1)
+
+        testWindow.assertSlot(1).isEmpty()
+        testWindow.assertSlot(testWindow.inventoryStart).hasCount(4).hasType(cobble)
       })
 
       if (hasOffhand) {
-        it('shift-clicking off-hand slot 45 moves items forward into inventory then hotbar', () => {
-          const win = wins.createWindow(1, 'minecraft:inventory', 'inv')
-          win.updateSlot(45, new VerItem(stick, 8))
+        it('shift off-hand slot 45 into first main inventory slot', () => {
+          testWindow = createTestWindow('inventory', undefined, wins, VerItem)
+            .prepareSlot(45, 8, stick)
 
-          sendShiftClick(win, 45)
+          testWindow.executeClick(1, 0, 45)
 
-          assert.strictEqual(win.slots[45], null)
-          assert.strictEqual(win.slots[win.inventoryStart]?.count, 8)
+          testWindow.assertSlot(45).isEmpty()
+          testWindow.assertSlot(testWindow.inventoryStart).hasCount(8).hasType(stick)
+        })
 
-          for (let i = win.inventoryStart; i < win.hotbarStart; i++) {
-            win.updateSlot(i, new VerItem(cobble, 64))
+        it('shift off-hand slot 45 into first hotbar slot when main inventory is full', () => {
+          testWindow = createTestWindow('inventory', undefined, wins, VerItem)
+          for (let i = testWindow.inventoryStart; i < testWindow.hotbarStart; i++) {
+            testWindow.prepareSlot(i, 64, cobble)
           }
-          win.updateSlot(45, new VerItem(stick, 8))
+          testWindow.prepareSlot(45, 8, stick)
 
-          sendShiftClick(win, 45)
+          testWindow.executeClick(1, 0, 45)
 
-          assert.strictEqual(win.slots[45], null)
-          assert.strictEqual(win.slots[win.hotbarStart]?.count, 8)
+          testWindow.assertSlot(45).isEmpty()
+          testWindow.assertSlot(-9).hasCount(8).hasType(stick)
         })
       }
     })
