@@ -202,7 +202,8 @@ Returns how many you have in the inventory section of the window.
 
 #### window.items()
 
-Returns a list of `Item` instances from the inventory section of the window.
+Returns a list of `Item` instances from the inventory section of the window,
+including the off-hand slot when listing a player inventory that has one.
 
 #### window.containerCount(itemType, [metadata])
 

@@ -277,7 +277,8 @@ export class Window<T = unknown> extends (EventEmitter as new <T>() => TypedEmit
     count(itemType: number | string, metadata: number | null): number;
 
     /**
-     * Returns a list of Item instances from the inventory section of the window
+     * Returns a list of Item instances from the inventory section of the window,
+     * including the off-hand slot in player inventories that have one.
      */
     items(): Array<Item>;
 
