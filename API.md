@@ -12,6 +12,7 @@
     - [window.inventoryStart](#windowinventorystart)
     - [window.inventoryEnd](#windowinventoryend)
     - [window.hotbarStart](#windowhotbarstart)
+    - [window.hotbarEnd](#windowhotbarend)
     - [window.craftingResultSlot](#windowcraftingresultslot)
     - [window.requiresConfirmation](#windowrequiresconfirmation)
     - [window.selectedItem](#windowselecteditem)
@@ -85,6 +86,10 @@ Slot from where the player inventory end in the window.
 #### window.hotbarStart
 
 Slot from where the player hotbar start in the window.
+
+#### window.hotbarEnd
+
+Slot from where the player hotbar end in the window.
 
 #### window.craftingResultSlot
 
