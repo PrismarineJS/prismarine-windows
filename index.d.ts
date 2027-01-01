@@ -44,6 +44,11 @@ export class Window<T = unknown> extends (EventEmitter as new <T>() => TypedEmit
     hotbarStart: number;
 
     /**
+     * Slot from where the player hotbar end in the window.
+     */
+    hotbarEnd: number;
+
+    /**
      * Slot for the crafting result if this window has one, -1 otherwise.
      */
     craftingResultSlot: number;

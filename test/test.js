@@ -409,3 +409,37 @@ describe('findInventoryItem (#138)', () => {
     assert.equal(foundContainer.slot, 0)
   })
 })
+
+describe('hotbarEnd (#36)', () => {
+  const registry19 = require('prismarine-registry')('1.16.5')
+  const windows19 = require('..')(registry19)
+  const Item19 = require('prismarine-item')(registry19)
+  const stone19 = registry19.itemsByName.stone.id
+
+  it('exposes hotbarEnd matching inventoryEnd across player inventory and containers', () => {
+    const inv18 = windows.createWindow(0, 'minecraft:inventory', 'inv')
+    assert.equal(inv18.hotbarStart, 36)
+    assert.equal(inv18.hotbarEnd, 45)
+    assert.equal(inv18.hotbarEnd, inv18.inventoryEnd)
+    assert.equal(inv18.hotbarEnd - inv18.hotbarStart, 9)
+
+    const chest18 = windows.createWindow(1, 'minecraft:chest', 'chest', 27)
+    assert.equal(chest18.hotbarStart, 54)
+    assert.equal(chest18.hotbarEnd, 63)
+    assert.equal(chest18.hotbarEnd, chest18.inventoryEnd)
+
+    const inv19 = windows19.createWindow(0, 'minecraft:inventory', 'inv')
+    assert.equal(inv19.slots.length, 46)
+    assert.equal(inv19.hotbarStart, 36)
+    assert.equal(inv19.hotbarEnd, 45)
+    // Off-hand slot 45 lies outside [hotbarStart, hotbarEnd)
+    assert.equal(inv19.slots.length - 1, inv19.hotbarEnd)
+
+    for (let s = inv19.hotbarStart; s < inv19.hotbarEnd - 1; s++) {
+      inv19.updateSlot(s, new Item19(stone19, 1))
+    }
+    assert.equal(inv19.firstEmptyHotbarSlot(), inv19.hotbarEnd - 1)
+    inv19.updateSlot(inv19.hotbarEnd - 1, new Item19(stone19, 1))
+    assert.equal(inv19.firstEmptyHotbarSlot(), null)
+  })
+})
